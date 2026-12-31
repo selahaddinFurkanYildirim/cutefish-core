@@ -127,6 +127,18 @@ Application::~Application()
     // what it started and removes its Xwayland readiness directory.
     m_processManager.reset();
 
+    // Portals are D-Bus-activated user services in the user manager's app.slice,
+    // outside the session scope ProcessManager tears down. Left running they keep
+    // their bus names and a dead compositor connection against the next login,
+    // which then reuses the stale backends. Stop them with the session; --no-block
+    // keeps logout moving, and the portal drop-ins bound the stop timeout while
+    // systemd finishes the job in the user manager.
+    runSync("systemctl", {"--user", "stop", "--no-block",
+                          "xdg-desktop-portal.service",
+                          "xdg-desktop-portal-cutefish.service",
+                          "xdg-desktop-portal-gtk.service",
+                          "xdg-document-portal.service"});
+
     // The user manager can outlive the desktop that exported these settings.
     const auto environment = getSystemdEnvironment();
     if (environment && std::ranges::find(*environment, "XDG_CURRENT_DESKTOP=Cutefish") != environment->end()) {
